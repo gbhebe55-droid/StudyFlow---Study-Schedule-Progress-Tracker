@@ -1,0 +1,8 @@
+{
+  "name": "StudyFlow - Study Schedule & Progress Tracker",
+  "description": "Standalone mobile-first study schedule and progress tracker with task buckets, per-task progress sliders, and schedule overview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StudyFlow - Study Schedule & Progress Tracker</title>
+  <meta name="description" content="Standalone mobile-first study schedule and progress tracker with task buckets, per-task progress sliders, and schedule overview." />
+  <meta property="og:title" content="StudyFlow - Study Schedule & Progress Tracker" />
+  <meta property="og:description" content="Standalone mobile-first study schedule and progress tracker with task buckets, per-task progress sliders, and schedule overview." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Google Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome 6 Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          },
+          boxShadow: {
+            'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+            'card': '0 2px 8px -1px rgba(0, 0, 0, 0.06), 0 1px 3px -1px rgba(0, 0, 0, 0.04)',
+            'card-hover': '0 10px 25px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.03)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+    /* Custom styled range slider with easy-to-touch thumb */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 22px;
+      width: 22px;
+      border-radius: 9999px;
+      background: #4f46e5;
+      cursor: pointer;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      margin-top: -8px;
+      transition: transform 0.12s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:active {
+      transform: scale(1.25);
+      background: #4338ca;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    /* Dragging ghost styling */
+    .task-card.dragging {
+      opacity: 0.4;
+      transform: scale(0.97);
+      border-style: dashed;
+    }
+    .bucket-dropzone.drag-hover {
+      background-color: rgba(99, 102, 241, 0.09);
+      border-color: #6366f1;
+    }
+    /* Confetti canvas */
+    #confettiCanvas {
+      pointer-events: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1000;
+    }
+    /* Hide scrollbars for clean filter bar */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-800 overflow-x-hidden">
+
+  <!-- Confetti Canvas -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Top Sticky Header & Progress Bar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+      <!-- Top Title & Quick Actions Row -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+            <i class="fa-solid fa-graduation-cap text-lg"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 leading-tight">StudyFlow</h1>
+            <p class="text-xs text-slate-500 font-medium hidden sm:block">Smart Study Schedule & Progress Tracker</p>
+          </div>
+        </div>
+
+        <!-- Header Actions: Views & Task Add -->
+        <div class="flex items-center gap-2">
+          <!-- View Toggle: Board vs Schedule Overview -->
+          <div class="inline-flex p-1 bg-slate-100 rounded-lg border border-slate-200/70 text-xs font-semibold text-slate-600">
+            <button id="viewBoardBtn" onclick="switchView('board')" class="px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-xs" title="Kanban Board View">
+              <i class="fa-solid fa-table-columns"></i>
+              <span class="hidden xs:inline">Board</span>
+            </button>
+            <button id="viewScheduleBtn" onclick="switchView('schedule')" class="px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 hover:text-slate-900" title="Schedule Overview List">
+              <i class="fa-solid fa-calendar-days"></i>
+              <span class="hidden xs:inline">Schedule</span>
+            </button>
+          </div>
+
+          <!-- Add Task Button -->
+          <button onclick="openAddTaskModal()" class="px-3 sm:px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm shadow-indigo-300 flex items-center gap-1.5 transition-all">
+            <i class="fa-solid fa-plus text-xs"></i>
+            <span class="font-bold">Add Task</span>
+          </button>
+
+          <!-- Utilities Menu Toggle -->
+          <div class="relative">
+            <button onclick="toggleUtilsDropdown()" id="utilsMenuBtn" aria-label="Menu" class="w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 text-sm transition-colors">
+              <i class="fa-solid fa-ellipsis-vertical"></i>
+            </button>
+            <!-- Dropdown Menu -->
+            <div id="utilsDropdown" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs text-slate-700">
+              <button onclick="exportTasksAsText(); toggleUtilsDropdown()" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                <i class="fa-solid fa-file-lines text-slate-400 w-4"></i> Export as Plain Text
+              </button>
+              <button onclick="downloadStandaloneHtml(); toggleUtilsDropdown()" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                <i class="fa-solid fa-download text-indigo-500 w-4"></i> Save Offline HTML
+              </button>
+              <button onclick="loadSampleTasks(); toggleUtilsDropdown()" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 font-medium">
+                <i class="fa-solid fa-wand-magic-sparkles text-amber-500 w-4"></i> Load Sample Data
+              </button>
+              <div class="border-t border-slate-100 my-1"></div>
+              <button onclick="confirmResetAll(); toggleUtilsDropdown()" class="w-full text-left px-3.5 py-2.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 font-semibold">
+                <i class="fa-solid fa-trash-can text-rose-500 w-4"></i> Reset All Data
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overall Progress Bar & Metric Header -->
+      <div class="mt-3 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+          <div class="flex items-center gap-2 text-slate-700">
+            <span class="flex items-center gap-1.5 text-indigo-600 font-bold">
+              <i class="fa-solid fa-chart-pie"></i> Overall Progress:
+            </span>
+            <span id="overallPercentLabel" class="text-sm font-extrabold text-slate-900">0%</span>
+          </div>
+          <div class="text-slate-500 text-xs flex items-center gap-2">
+            <span id="tasksRatioLabel" class="font-medium text-slate-700">0/0 completed</span>
+            <span class="inline-block w-1 h-1 rounded-full bg-slate-300"></span>
+            <span id="weightedRollupLabel" class="hidden sm:inline text-slate-400">Rolled-in task progress</span>
+          </div>
+        </div>
+
+        <!-- Animated Progress Bar -->
+        <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden p-0.5 border border-slate-200/80 shadow-inner">
+          <div id="overallProgressBar" class="h-full bg-gradient-to-r from-indigo-500 via-amber-500 to-emerald-500 rounded-full transition-all duration-500 ease-out shadow-xs" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-28">
+
+    <!-- 🎯 Main Study Goal Section -->
+    <section class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft mb-6 transition-all hover:border-slate-300">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200/60">
+              🎯 Study Goal
+            </span>
+            <span id="goalCompletedBadge" class="hidden text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+              Goal Achieved! 🏆
+            </span>
+          </div>
+
+          <!-- Goal Text / Inline Editor -->
+          <div id="goalDisplayArea" class="flex items-center gap-2 group cursor-pointer" onclick="enableGoalEdit()">
+            <h2 id="currentGoalText" class="text-base sm:text-lg font-bold text-slate-800 group-hover:text-indigo-600 transition-colors truncate">
+              Finish all study modules & review key topics
+            </h2>
+            <button class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-600 transition-opacity p-1 text-xs" title="Edit Goal">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+          </div>
+
+          <!-- Goal Status Line -->
+          <p id="goalStatusLine" class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+            Goal: Finish all modules — 0/0 tasks completed (0%)
+          </p>
+
+          <!-- Hidden Goal Input Form -->
+          <div id="goalEditForm" class="hidden mt-2 flex items-center gap-2">
+            <input type="text" id="goalInput" class="flex-1 px-3 py-2 text-sm rounded-lg border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800" placeholder="e.g. Master Data Structures & pass Final Exam" maxlength="120" />
+            <button onclick="saveGoal()" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs">Save</button>
+            <button onclick="cancelGoalEdit()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Quick Goal Change Button -->
+        <button onclick="enableGoalEdit()" class="self-start sm:self-center px-3 py-2 border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors">
+          <i class="fa-solid fa-pen-to-square"></i>
+          <span>Change Goal</span>
+        </button>
+      </div>
+
+      <!-- Celebratory Banner at 100% -->
+      <div id="celebrationBanner" class="hidden mt-4 p-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 text-white shadow-lg shadow-emerald-500/20">
+        <div class="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl shrink-0">
+              🎉
+            </div>
+            <div>
+              <p class="font-extrabold text-sm sm:text-base leading-snug">Outstanding Achievement! 100% Completed!</p>
+              <p class="text-xs text-emerald-100">You crushed all your study milestones! Keep up the brilliant momentum.</p>
+            </div>
+          </div>
+          <button onclick="triggerConfetti()" class="px-3.5 py-2 bg-white text-emerald-800 hover:bg-emerald-50 active:scale-95 text-xs font-extrabold rounded-lg shadow-xs shrink-0 transition-transform">
+            Celebrate Again 🎊
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filters & Search Bar (Responsive) -->
+    <section class="mb-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <!-- Search Input -->
+      <div class="relative flex-1">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+        <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="Search tasks by title or notes..." class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-xs" />
+        <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Priority Filter & Quick Sorter -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+        <span class="text-xs font-semibold text-slate-500 shrink-0">Filter:</span>
+        <button onclick="setFilterPriority('ALL')" data-filter="ALL" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-indigo-50 border-indigo-200 text-indigo-700 shadow-xs">
+          All (<span id="filterCountAll">0</span>)
+        </button>
+        <button onclick="setFilterPriority('HIGH')" data-filter="HIGH" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-white border-slate-200 text-rose-600 hover:bg-rose-50">
+          High (<span id="filterCountHigh">0</span>)
+        </button>
+        <button onclick="setFilterPriority('MEDIUM')" data-filter="MEDIUM" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-white border-slate-200 text-amber-600 hover:bg-amber-50">
+          Med (<span id="filterCountMedium">0</span>)
+        </button>
+        <button onclick="setFilterPriority('LOW')" data-filter="LOW" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-white border-slate-200 text-blue-600 hover:bg-blue-50">
+          Low (<span id="filterCountLow">0</span>)
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 1: 3-BUCKET KANBAN BOARD -->
+    <div id="boardView" class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+
+      <!-- BUCKET 1: 🆕 New Tasks (Indigo theme) -->
+      <div class="bucket-container bg-slate-100/90 rounded-2xl p-3 sm:p-4 border border-indigo-100 flex flex-col min-h-[440px]" data-bucket="NEW">
+        <!-- Bucket Header -->
+        <div class="flex items-center justify-between pb-3 mb-2 border-b border-indigo-100/90">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-xs">
+              <i class="fa-solid fa-sparkles"></i>
+            </span>
+            <h3 class="font-bold text-sm text-slate-800">New Tasks</h3>
+            <span id="badgeNew" class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+              0
+            </span>
+          </div>
+          <button onclick="openAddTaskModal('NEW')" class="text-indigo-600 hover:text-indigo-800 p-1.5 rounded-md hover:bg-indigo-50 text-xs font-semibold flex items-center gap-1 transition-colors" title="Add to New Tasks">
+            <i class="fa-solid fa-plus"></i> Add
+          </button>
+        </div>
+
+        <!-- Dropzone / List -->
+        <div id="bucketListNew" class="bucket-dropzone flex-1 flex flex-col gap-3 min-h-[220px] p-1 rounded-xl transition-colors" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'NEW')">
+          <!-- Dynamic Task Cards -->
+        </div>
+
+        <!-- Empty State Placeholder (when empty) -->
+        <div id="emptyNew" class="hidden py-10 text-center text-slate-400 text-xs flex flex-col items-center justify-center">
+          <i class="fa-regular fa-clipboard text-2xl text-slate-300 mb-2"></i>
+          <p class="font-medium text-slate-500">No new tasks queued</p>
+          <button onclick="openAddTaskModal('NEW')" class="mt-2 text-indigo-600 font-bold hover:underline">Create a task</button>
+        </div>
+      </div>
+
+      <!-- BUCKET 2: ⏳ In Progress (Amber theme) -->
+      <div class="bucket-container bg-amber-50/60 rounded-2xl p-3 sm:p-4 border border-amber-200/80 flex flex-col min-h-[440px]" data-bucket="IN_PROGRESS">
+        <!-- Bucket Header -->
+        <div class="flex items-center justify-between pb-3 mb-2 border-b border-amber-200/70">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center text-xs shadow-xs">
+              <i class="fa-solid fa-hourglass-half"></i>
+            </span>
+            <h3 class="font-bold text-sm text-slate-800">In Progress</h3>
+            <span id="badgeInProgress" class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              0
+            </span>
+          </div>
+          <button onclick="openAddTaskModal('IN_PROGRESS')" class="text-amber-700 hover:text-amber-900 p-1.5 rounded-md hover:bg-amber-100/50 text-xs font-semibold flex items-center gap-1 transition-colors" title="Add to In Progress">
+            <i class="fa-solid fa-plus"></i> Add
+          </button>
+        </div>
+
+        <!-- Dropzone / List -->
+        <div id="bucketListInProgress" class="bucket-dropzone flex-1 flex flex-col gap-3 min-h-[220px] p-1 rounded-xl transition-colors" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'IN_PROGRESS')">
+          <!-- Dynamic Task Cards -->
+        </div>
+
+        <!-- Empty State Placeholder -->
+        <div id="emptyInProgress" class="hidden py-10 text-center text-slate-400 text-xs flex flex-col items-center justify-center">
+          <i class="fa-regular fa-clock text-2xl text-slate-300 mb-2"></i>
+          <p class="font-medium text-slate-500">Nothing currently in progress</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Drag a task here or start working</p>
+        </div>
+      </div>
+
+      <!-- BUCKET 3: ✅ Completed (Green/Emerald theme) -->
+      <div class="bucket-container bg-emerald-50/60 rounded-2xl p-3 sm:p-4 border border-emerald-200/80 flex flex-col min-h-[440px]" data-bucket="COMPLETED">
+        <!-- Bucket Header -->
+        <div class="flex items-center justify-between pb-3 mb-2 border-b border-emerald-200/70">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs shadow-xs">
+              <i class="fa-solid fa-circle-check"></i>
+            </span>
+            <h3 class="font-bold text-sm text-slate-800">Completed</h3>
+            <span id="badgeCompleted" class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+              0
+            </span>
+          </div>
+          <button onclick="openAddTaskModal('COMPLETED')" class="text-emerald-700 hover:text-emerald-900 p-1.5 rounded-md hover:bg-emerald-100/50 text-xs font-semibold flex items-center gap-1 transition-colors" title="Add to Completed">
+            <i class="fa-solid fa-plus"></i> Add
+          </button>
+        </div>
+
+        <!-- Dropzone / List -->
+        <div id="bucketListCompleted" class="bucket-dropzone flex-1 flex flex-col gap-3 min-h-[220px] p-1 rounded-xl transition-colors" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'COMPLETED')">
+          <!-- Dynamic Task Cards -->
+        </div>
+
+        <!-- Empty State Placeholder -->
+        <div id="emptyCompleted" class="hidden py-10 text-center text-slate-400 text-xs flex flex-col items-center justify-center">
+          <i class="fa-regular fa-circle-check text-2xl text-slate-300 mb-2"></i>
+          <p class="font-medium text-slate-500">No completed tasks yet</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Slide to 100% or click quick-move to finish!</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- VIEW 2: 📅 SCHEDULE OVERVIEW (Chronological Full Table & Timeline) -->
+    <div id="scheduleView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-soft p-4 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-calendar-check text-indigo-600"></i>
+            <span>Schedule Overview</span>
+          </h2>
+          <p class="text-xs text-slate-500">All study assignments sorted chronologically with status and deadlines</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs flex-wrap">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+            <i class="fa-solid fa-circle-exclamation text-[10px]"></i> Overdue
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+            <i class="fa-solid fa-clock text-[10px]"></i> Today
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+            <i class="fa-solid fa-calendar text-[10px]"></i> Upcoming
+          </span>
+        </div>
+      </div>
+
+      <!-- Schedule Table for Desktop & Cards for Mobile -->
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-400 uppercase text-[10px] tracking-wider font-bold">
+              <th class="py-2.5 px-3">Task Details</th>
+              <th class="py-2.5 px-3">Priority</th>
+              <th class="py-2.5 px-3">Due Date</th>
+              <th class="py-2.5 px-3">Bucket Status</th>
+              <th class="py-2.5 px-3">Progress</th>
+              <th class="py-2.5 px-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleTableBody" class="divide-y divide-slate-100 text-slate-700">
+            <!-- Dynamic Schedule Rows -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="emptySchedule" class="hidden py-12 text-center text-slate-400 text-xs">
+        <i class="fa-regular fa-calendar-xmark text-3xl mb-2 text-slate-300"></i>
+        <p class="font-medium text-slate-600">No scheduled tasks match your criteria</p>
+        <button onclick="openAddTaskModal()" class="mt-2 text-indigo-600 font-semibold hover:underline">Add your first task</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Sticky Mobile Bottom Bar / Add Quick Trigger -->
+  <aside class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 py-2.5 px-4 z-30 sm:hidden flex items-center justify-between shadow-lg">
+    <div class="flex items-center gap-2">
+      <span class="text-xs font-bold text-slate-700">Progress:</span>
+      <span id="mobileProgressPercent" class="text-xs font-extrabold text-indigo-600">0%</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="openAddTaskModal()" class="px-4 py-2 bg-indigo-600 active:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-indigo-300">
+        <i class="fa-solid fa-plus"></i>
+        <span>Add Task</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ══════════════ MODALS ══════════════ -->
+
+  <!-- 1. ADD / EDIT TASK MODAL -->
+  <div id="taskModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs hidden animate-in fade-in">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-plus-circle text-indigo-600"></i>
+          <span>Add Study Task</span>
+        </h3>
+        <button onclick="closeTaskModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="taskForm" onsubmit="handleTaskSubmit(event)" class="p-5 space-y-4">
+        <input type="hidden" id="editTaskId" value="" />
+
+        <!-- Task Title -->
+        <div>
+          <label for="taskTitleInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Task Name <span class="text-rose-500">*</span>
+          </label>
+          <input type="text" id="taskTitleInput" required maxlength="150" placeholder="e.g. Read Physics Chapter 5 & solve problems" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 text-slate-800" />
+        </div>
+
+        <!-- Target / Due Date -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="taskDueDateInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Due / Target Date <span class="text-rose-500">*</span>
+            </label>
+            <!-- Quick Date Presets -->
+            <div class="flex items-center gap-1 text-[11px] text-slate-500">
+              <button type="button" onclick="setQuickDate(0)" class="hover:text-indigo-600 font-semibold px-1">Today</button>
+              <span>·</span>
+              <button type="button" onclick="setQuickDate(1)" class="hover:text-indigo-600 font-semibold px-1">Tomorrow</button>
+              <span>·</span>
+              <button type="button" onclick="setQuickDate(7)" class="hover:text-indigo-600 font-semibold px-1">+7d</button>
+            </div>
+          </div>
+          <input type="date" id="taskDueDateInput" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 text-slate-800 bg-white" />
+        </div>
+
+        <!-- Priority Selector (High / Medium / Low) -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+            Priority Level
+          </label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="taskPriority" value="HIGH" class="peer sr-only" />
+              <div class="py-2.5 text-center rounded-xl border-2 border-slate-200 peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 text-slate-600 font-bold text-xs transition-all flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span> High
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="taskPriority" value="MEDIUM" class="peer sr-only" checked />
+              <div class="py-2.5 text-center rounded-xl border-2 border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-700 text-slate-600 font-bold text-xs transition-all flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span> Medium
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="taskPriority" value="LOW" class="peer sr-only" />
+              <div class="py-2.5 text-center rounded-xl border-2 border-slate-200 peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:text-blue-700 text-slate-600 font-bold text-xs transition-all flex items-center justify-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-blue-500"></span> Low
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Bucket Selector -->
+        <div>
+          <label for="taskBucketInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Task Bucket
+          </label>
+          <select id="taskBucketInput" onchange="handleModalBucketChange(this.value)" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 text-slate-800 bg-white">
+            <option value="NEW">🆕 New Tasks</option>
+            <option value="IN_PROGRESS">⏳ In Progress</option>
+            <option value="COMPLETED">✅ Completed</option>
+          </select>
+        </div>
+
+        <!-- Initial Progress Slider -->
+        <div>
+          <div class="flex items-center justify-between text-xs font-semibold mb-1">
+            <span class="text-slate-700 uppercase tracking-wider">Starting Progress:</span>
+            <span id="modalProgressVal" class="font-extrabold text-indigo-600">0%</span>
+          </div>
+          <input type="range" id="modalProgressSlider" min="0" max="100" value="0" oninput="updateModalProgress(this.value)" class="w-full" />
+        </div>
+
+        <!-- Notes / Subject / Details -->
+        <div>
+          <label for="taskNotesInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Notes / Topic / Link <span class="text-slate-400 font-normal">(Optional)</span>
+          </label>
+          <textarea id="taskNotesInput" rows="2" placeholder="e.g. Textbook pages 140-155, formula cheat sheet" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 text-slate-800"></textarea>
+        </div>
+
+        <!-- Form Buttons -->
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+          <button type="button" onclick="closeTaskModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-300 transition-all flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i>
+            <span id="saveBtnText">Save Task</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. DELETE CONFIRMATION MODAL -->
+  <div id="deleteModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs hidden animate-in fade-in">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 p-5 text-center">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3 text-xl">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <h3 class="text-base font-bold text-slate-900 mb-1">Delete Task?</h3>
+      <p id="deleteTaskTitle" class="text-xs text-slate-500 mb-5 line-clamp-2">Are you sure you want to delete this study task? This cannot be undone.</p>
+      <div class="flex items-center justify-center gap-2">
+        <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors">
+          Keep Task
+        </button>
+        <button id="confirmDeleteBtn" onclick="executeDeleteTask()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-200 transition-colors">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. RESET ALL DATA CONFIRMATION MODAL -->
+  <div id="resetModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs hidden animate-in fade-in">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 p-5 text-center">
+      <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+        <i class="fa-solid fa-arrows-rotate"></i>
+      </div>
+      <h3 class="text-base font-bold text-slate-900 mb-1">Reset All Study Data?</h3>
+      <p class="text-xs text-slate-500 mb-5">This will clear all tasks, buckets, and reset your study goal. Make sure to export first if needed.</p>
+      <div class="flex items-center justify-center gap-2">
+        <button onclick="closeResetModal()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors">
+          Cancel
+        </button>
+        <button onclick="executeResetAll()" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-200 transition-colors">
+          Reset Everything
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. EXPORT TEXT MODAL -->
+  <div id="exportModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs hidden animate-in fade-in">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-file-export text-indigo-600"></i>
+          <span>Study Tasks Plain Text Summary</span>
+        </h3>
+        <button onclick="closeExportModal()" class="text-slate-400 hover:text-slate-600 p-1">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-5">
+        <textarea id="exportTextArea" readonly rows="12" class="w-full font-mono text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-800 focus:outline-none select-all"></textarea>
+        <div class="mt-4 flex items-center justify-between gap-2">
+          <span id="exportCopyNotice" class="text-xs text-emerald-600 font-bold opacity-0 transition-opacity">
+            <i class="fa-solid fa-check"></i> Copied to clipboard!
+          </span>
+          <div class="flex items-center gap-2">
+            <button onclick="copyExportText()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5">
+              <i class="fa-regular fa-copy"></i> Copy Text
+            </button>
+            <button onclick="downloadExportTxtFile()" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5">
+              <i class="fa-solid fa-download"></i> Download .txt
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════ CORE APPLICATION JAVASCRIPT ══════════════ -->
+  <script>
+    const STORAGE_KEY = 'studyflow_data_v1';
+
+    // Priority configuration
+    const PRIORITY_CONFIG = {
+      HIGH: {
+        label: 'High',
+        tagClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        dotClass: 'bg-rose-500',
+        icon: 'fa-circle-exclamation'
+      },
+      MEDIUM: {
+        label: 'Medium',
+        tagClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        dotClass: 'bg-amber-500',
+        icon: 'fa-triangle-exclamation'
+      },
+      LOW: {
+        label: 'Low',
+        tagClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        dotClass: 'bg-blue-500',
+        icon: 'fa-arrow-down'
+      }
+    };
+
+    // State
+    let appState = {
+      goal: "Finish all study modules & review key topics",
+      tasks: [],
+      currentFilter: 'ALL',
+      searchQuery: '',
+      activeView: 'board', // 'board' | 'schedule'
+    };
+
+    let pendingDeleteId = null;
+    let draggedTaskId = null;
+
+    // Default sample tasks for initial load
+    function getDefaultSampleTasks() {
+      const now = new Date();
+      const formatDate = (offsetDays) => {
+        const d = new Date(now);
+        d.setDate(d.getDate() + offsetDays);
+        return d.toISOString().split('T')[0];
+      };
+
+      return [
+        {
+          id: 'task-1',
+          title: 'Review Organic Chemistry: Reaction Mechanisms',
+          dueDate: formatDate(0), // Today
+          priority: 'HIGH',
+          bucket: 'IN_PROGRESS',
+          progress: 60,
+          notes: 'Focus on SN1 vs SN2 reaction pathways and stereochemistry'
+        },
+        {
+          id: 'task-2',
+          title: 'Calculus III: Practice Green & Stokes Theorem problems',
+          dueDate: formatDate(1), // Tomorrow
+          priority: 'HIGH',
+          bucket: 'NEW',
+          progress: 0,
+          notes: 'Chapter 16 review exercises 1-20'
+        },
+        {
+          id: 'task-3',
+          title: 'Data Structures: Implement Dijkstra & A* Graph Search',
+          dueDate: formatDate(3), // Upcoming
+          priority: 'MEDIUM',
+          bucket: 'NEW',
+          progress: 10,
+          notes: 'Prepare code tests in Python and verify time complexity'
+        },
+        {
+          id: 'task-4',
+          title: 'World History: Summarize Industrial Revolution essays',
+          dueDate: formatDate(-1), // Overdue
+          priority: 'MEDIUM',
+          bucket: 'IN_PROGRESS',
+          progress: 40,
+          notes: 'Read assigned chapters 8 and 9, prepare 500-word outline'
+        },
+        {
+          id: 'task-5',
+          title: 'Physics Lab: Analyze Pendulum Oscillation data',
+          dueDate: formatDate(-2), // Past/completed
+          priority: 'LOW',
+          bucket: 'COMPLETED',
+          progress: 100,
+          notes: 'Submitted report to lab portal and checked uncertainties'
+        },
+        {
+          id: 'task-6',
+          title: 'Spanish Grammar: Subjunctive vs Imperative practice',
+          dueDate: formatDate(5), // Upcoming
+          priority: 'LOW',
+          bucket: 'COMPLETED',
+          progress: 100,
+          notes: 'Completed 30 flashcards on Anki'
+        }
+      ];
+    }
+
+    // Load from localStorage or initialize
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState.goal = parsed.goal || appState.goal;
+          appState.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+        } else {
+          appState.tasks = getDefaultSampleTasks();
+          saveState();
+        }
+      } catch (e) {
+        console.error('Failed to load studyflow state:', e);
+        appState.tasks = getDefaultSampleTasks();
+      }
+    }
+
+    // Save to localStorage
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          goal: appState.goal,
+          tasks: appState.tasks
+        }));
+      } catch (e) {
+        console.error('Error saving state:', e);
+      }
+    }
+
+    // Initialize on ready
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+      setupTouchDragSupport();
+    });
+
+    // Render entire UI
+    function renderAll() {
+      renderGoalSection();
+      renderOverallProgress();
+      renderFilterBadges();
+      if (appState.activeView === 'board') {
+        renderBoard();
+      } else {
+        renderScheduleOverview();
+      }
+    }
+
+    // Helper: Compute due date status (Overdue, Today, Upcoming)
+    function getDueStatus(dateStr) {
+      if (!dateStr) return { type: 'NONE', label: 'No deadline', colorClass: 'text-slate-400 bg-slate-50 border-slate-200', icon: 'fa-calendar' };
+      
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const target = new Date(y, m - 1, d);
+      target.setHours(0, 0, 0, 0);
+
+      const diffTime = target.getTime() - today.getTime();
+      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+      if (diffDays < 0) {
+        return {
+          type: 'OVERDUE',
+          label: `${Math.abs(diffDays)}d overdue`,
+          colorClass: 'text-rose-700 bg-rose-50 border-rose-200 font-semibold',
+          icon: 'fa-circle-exclamation'
+        };
+      } else if (diffDays === 0) {
+        return {
+          type: 'TODAY',
+          label: 'Due Today',
+          colorClass: 'text-amber-700 bg-amber-50 border-amber-200 font-semibold',
+          icon: 'fa-clock'
+        };
+      } else if (diffDays === 1) {
+        return {
+          type: 'UPCOMING',
+          label: 'Due Tomorrow',
+          colorClass: 'text-emerald-700 bg-emerald-50 border-emerald-200 font-semibold',
+          icon: 'fa-calendar'
+        };
+      } else {
+        return {
+          type: 'UPCOMING',
+          label: `In ${diffDays} days`,
+          colorClass: 'text-emerald-700 bg-emerald-50 border-emerald-200 font-semibold',
+          icon: 'fa-calendar'
+        };
+      }
+    }
+
+    // Calculate rolled-in progress & counts
+    function calculateMetrics() {
+      const total = appState.tasks.length;
+      if (total === 0) {
+        return { total: 0, completedCount: 0, completedPercentage: 0, weightedPercentage: 0 };
+      }
+      const completedCount = appState.tasks.filter(t => t.bucket === 'COMPLETED').length;
+      const completedPercentage = Math.round((completedCount / total) * 100);
+
+      // Rolled-in slider %: sum of every task's slider ÷ total
+      const totalSum = appState.tasks.reduce((acc, t) => acc + (Number(t.progress) || 0), 0);
+      const weightedPercentage = Math.round(totalSum / total);
+
+      return { total, completedCount, completedPercentage, weightedPercentage };
+    }
+
+    // Render Goal UI
+    function renderGoalSection() {
+      const { total, completedCount, completedPercentage, weightedPercentage } = calculateMetrics();
+      document.getElementById('currentGoalText').innerText = appState.goal || "Set your main study goal";
+      
+      const statusLine = total === 0 
+        ? `Goal: ${appState.goal} — No tasks yet`
+        : `Goal: ${appState.goal} — ${completedCount}/${total} tasks completed (${completedPercentage}%) • Overall progress: ${weightedPercentage}%`;
+      
+      document.getElementById('goalStatusLine').innerText = statusLine;
+
+      const celebrator = document.getElementById('celebrationBanner');
+      const badge = document.getElementById('goalCompletedBadge');
+
+      if (total > 0 && weightedPercentage === 100) {
+        celebrator.classList.remove('hidden');
+        badge.classList.remove('hidden');
+      } else {
+        celebrator.classList.add('hidden');
+        badge.classList.add('hidden');
+      }
+    }
+
+    // Render Top Animated Progress Bar
+    function renderOverallProgress() {
+      const { total, completedCount, weightedPercentage } = calculateMetrics();
+      const percentLabel = document.getElementById('overallPercentLabel');
+      const progressBar = document.getElementById('overallProgressBar');
+      const tasksRatio = document.getElementById('tasksRatioLabel');
+      const mobilePercent = document.getElementById('mobileProgressPercent');
+
+      percentLabel.innerText = `${weightedPercentage}%`;
+      if (mobilePercent) mobilePercent.innerText = `${weightedPercentage}%`;
+      progressBar.style.width = `${weightedPercentage}%`;
+      tasksRatio.innerText = `${completedCount}/${total} tasks completed`;
+    }
+
+    // Render Filter counts
+    function renderFilterBadges() {
+      const all = appState.tasks.length;
+      const high = appState.tasks.filter(t => t.priority === 'HIGH').length;
+      const med = appState.tasks.filter(t => t.priority === 'MEDIUM').length;
+      const low = appState.tasks.filter(t => t.priority === 'LOW').length;
+
+      document.getElementById('filterCountAll').innerText = all;
+      document.getElementById('filterCountHigh').innerText = high;
+      document.getElementById('filterCountMedium').innerText = med;
+      document.getElementById('filterCountLow').innerText = low;
+
+      // Update active filter button styling
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const filter = btn.getAttribute('data-filter');
+        if (filter === appState.currentFilter) {
+          btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-indigo-50 border-indigo-200 text-indigo-700 shadow-xs';
+        } else {
+          btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition-all bg-white border-slate-200 text-slate-600 hover:bg-slate-50';
+        }
+      });
+    }
+
+    // Filter tasks based on priority & search query
+    function getFilteredTasks() {
+      return appState.tasks.filter(task => {
+        if (appState.currentFilter !== 'ALL' && task.priority !== appState.currentFilter) {
+          return false;
+        }
+        if (appState.searchQuery.trim() !== '') {
+          const q = appState.searchQuery.toLowerCase();
+          const matchTitle = task.title.toLowerCase().includes(q);
+          const matchNotes = (task.notes || '').toLowerCase().includes(q);
+          if (!matchTitle && !matchNotes) return false;
+        }
+        return true;
+      });
+    }
+
+    // Render Kanban Board
+    function renderBoard() {
+      const filtered = getFilteredTasks();
+      const newTasks = filtered.filter(t => t.bucket === 'NEW');
+      const inProgressTasks = filtered.filter(t => t.bucket === 'IN_PROGRESS');
+      const completedTasks = filtered.filter(t => t.bucket === 'COMPLETED');
+
+      // Update badge counts for all tasks in bucket
+      document.getElementById('badgeNew').innerText = appState.tasks.filter(t => t.bucket === 'NEW').length;
+      document.getElementById('badgeInProgress').innerText = appState.tasks.filter(t => t.bucket === 'IN_PROGRESS').length;
+      document.getElementById('badgeCompleted').innerText = appState.tasks.filter(t => t.bucket === 'COMPLETED').length;
+
+      renderBucketColumn('bucketListNew', 'emptyNew', newTasks, 'NEW');
+      renderBucketColumn('bucketListInProgress', 'emptyInProgress', inProgressTasks, 'IN_PROGRESS');
+      renderBucketColumn('bucketListCompleted', 'emptyCompleted', completedTasks, 'COMPLETED');
+    }
+
+    // Render individual bucket list
+    function renderBucketColumn(containerId, emptyId, tasks, bucketType) {
+      const container = document.getElementById(containerId);
+      const emptyEl = document.getElementById(emptyId);
+      container.innerHTML = '';
+
+      if (tasks.length === 0) {
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      tasks.forEach(task => {
+        const card = createCardElement(task);
+        container.appendChild(card);
+      });
+    }
+
+    // Create Card DOM element
+    function createCardElement(task) {
+      const card = document.createElement('div');
+      card.className = 'task-card bg-white rounded-xl p-3.5 border border-slate-200/90 shadow-card hover:shadow-card-hover transition-all duration-200 cursor-grab active:cursor-grabbing select-none relative group';
+      card.draggable = true;
+      card.id = `card-${task.id}`;
+      card.setAttribute('data-id', task.id);
+
+      // Desktop drag listeners
+      card.addEventListener('dragstart', handleDragStart);
+      card.addEventListener('dragend', handleDragEnd);
+
+      const pConfig = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.MEDIUM;
+      const dueStatus = getDueStatus(task.dueDate);
+
+      let html = `
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${pConfig.tagClass}">
+              <span class="w-1.5 h-1.5 rounded-full ${pConfig.dotClass}"></span>
+              ${pConfig.label}
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] border ${dueStatus.colorClass}">
+              <i class="fa-solid ${dueStatus.icon} text-[9px]"></i>
+              <span>${task.dueDate || 'No Date'}</span>
+              <span class="opacity-80 hidden xs:inline">(${dueStatus.label})</span>
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button onclick="openEditTaskModal('${task.id}')" title="Edit Task" class="w-8 h-8 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 flex items-center justify-center text-xs transition-colors">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button onclick="promptDeleteTask('${task.id}')" title="Delete Task" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-xs transition-colors">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Task Title -->
+        <h4 class="font-bold text-sm text-slate-800 leading-snug mb-1.5 ${task.bucket === 'COMPLETED' ? 'line-through text-slate-400' : ''}">
+          ${escapeHtml(task.title)}
+        </h4>
+      `;
+
+      if (task.notes && task.notes.trim()) {
+        html += `
+          <p class="text-xs text-slate-500 bg-slate-50/80 p-2 rounded-lg border border-slate-100 mb-2.5 line-clamp-2">
+            ${escapeHtml(task.notes)}
+          </p>
+        `;
+      }
+
+      // ✨ PER-TASK PROGRESS SLIDER (0-100%)
+      const progressVal = Number(task.progress) || 0;
+      html += `
+        <div class="mt-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+            <span class="text-slate-500">Task Progress:</span>
+            <span class="font-extrabold ${progressVal === 100 ? 'text-emerald-600' : 'text-indigo-600'}">${progressVal}%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="range" min="0" max="100" value="${progressVal}" step="5"
+              oninput="handlePerTaskSliderChange('${task.id}', this.value)"
+              class="w-full" />
+          </div>
+        </div>
+
+        <!-- QUICK MOVE BUTTONS (Mobile & Desktop quick shifting between buckets) -->
+        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px]">
+          <span class="text-slate-400 font-medium text-[10px]">Move to:</span>
+          <div class="flex items-center gap-1">
+            ${task.bucket !== 'NEW' ? `
+              <button onclick="quickMoveTask('${task.id}', 'NEW')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 active:scale-95 text-slate-600 font-bold text-[10px] transition-all" title="Move to New">
+                🆕 New
+              </button>
+            ` : ''}
+            ${task.bucket !== 'IN_PROGRESS' ? `
+              <button onclick="quickMoveTask('${task.id}', 'IN_PROGRESS')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 hover:text-amber-700 active:scale-95 text-slate-600 font-bold text-[10px] transition-all" title="Move to In Progress">
+                ⏳ In Progress
+              </button>
+            ` : ''}
+            ${task.bucket !== 'COMPLETED' ? `
+              <button onclick="quickMoveTask('${task.id}', 'COMPLETED')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 active:scale-95 text-slate-600 font-bold text-[10px] transition-all" title="Mark Completed">
+                ✅ Done
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      card.innerHTML = html;
+      return card;
+    }
+
+    // Render Schedule Overview View (Full List / Table)
+    function renderScheduleOverview() {
+      const tbody = document.getElementById('scheduleTableBody');
+      const emptyEl = document.getElementById('emptySchedule');
+      tbody.innerHTML = '';
+
+      let filtered = getFilteredTasks();
+
+      // Sort chronologically by due date (tasks without date at bottom)
+      filtered.sort((a, b) => {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate.localeCompare(b.dueDate);
+      });
+
+      if (filtered.length === 0) {
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      filtered.forEach(task => {
+        const pConfig = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.MEDIUM;
+        const dueStatus = getDueStatus(task.dueDate);
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition-colors';
+        tr.innerHTML = `
+          <td class="py-3 px-3">
+            <p class="font-bold text-slate-800 ${task.bucket === 'COMPLETED' ? 'line-through text-slate-400' : ''}">${escapeHtml(task.title)}</p>
+            ${task.notes ? `<p class="text-[11px] text-slate-500 truncate max-w-xs mt-0.5">${escapeHtml(task.notes)}</p>` : ''}
+          </td>
+          <td class="py-3 px-3">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${pConfig.tagClass}">
+              <span class="w-1.5 h-1.5 rounded-full ${pConfig.dotClass}"></span>
+              ${pConfig.label}
+            </span>
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border ${dueStatus.colorClass}">
+              <i class="fa-solid ${dueStatus.icon} text-[9px]"></i>
+              ${task.dueDate || 'No Date'}
+            </span>
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap">
+            <select onchange="quickMoveTask('${task.id}', this.value)" class="text-xs font-semibold px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+              <option value="NEW" ${task.bucket === 'NEW' ? 'selected' : ''}>🆕 New Tasks</option>
+              <option value="IN_PROGRESS" ${task.bucket === 'IN_PROGRESS' ? 'selected' : ''}>⏳ In Progress</option>
+              <option value="COMPLETED" ${task.bucket === 'COMPLETED' ? 'selected' : ''}>✅ Completed</option>
+            </select>
+          </td>
+          <td class="py-3 px-3 min-w-[130px]">
+            <div class="flex items-center gap-2">
+              <input type="range" min="0" max="100" value="${task.progress || 0}" step="5"
+                oninput="handlePerTaskSliderChange('${task.id}', this.value)"
+                class="w-20 accent-indigo-600" />
+              <span class="text-xs font-bold text-slate-700 w-8 text-right">${task.progress || 0}%</span>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <button onclick="openEditTaskModal('${task.id}')" class="text-slate-400 hover:text-indigo-600 p-1.5" title="Edit">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button onclick="promptDeleteTask('${task.id}')" class="text-slate-400 hover:text-rose-600 p-1.5" title="Delete">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Switch View: 'board' or 'schedule'
+    function switchView(viewName) {
+      appState.activeView = viewName;
+      const boardView = document.getElementById('boardView');
+      const scheduleView = document.getElementById('scheduleView');
+      const viewBoardBtn = document.getElementById('viewBoardBtn');
+      const viewScheduleBtn = document.getElementById('viewScheduleBtn');
+
+      if (viewName === 'board') {
+        boardView.classList.remove('hidden');
+        scheduleView.classList.add('hidden');
+        viewBoardBtn.className = 'px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-xs';
+        viewScheduleBtn.className = 'px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 hover:text-slate-900';
+      } else {
+        boardView.classList.add('hidden');
+        scheduleView.classList.remove('hidden');
+        viewScheduleBtn.className = 'px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-xs';
+        viewBoardBtn.className = 'px-2.5 py-1.5 rounded-md transition-all flex items-center gap-1.5 hover:text-slate-900';
+      }
+      renderAll();
+    }
+
+    // Per-Task Progress Slider Change
+    function handlePerTaskSliderChange(taskId, value) {
+      const val = Number(value);
+      const task = appState.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      const previousProgress = task.progress;
+      task.progress = val;
+
+      if (val === 100 && task.bucket !== 'COMPLETED') {
+        task.bucket = 'COMPLETED';
+        if (previousProgress < 100) {
+          triggerCelebrationSound();
+          triggerConfetti();
+        }
+      } else if (val > 0 && val < 100 && task.bucket === 'NEW') {
+        task.bucket = 'IN_PROGRESS';
+      } else if (val < 100 && task.bucket === 'COMPLETED') {
+        task.bucket = 'IN_PROGRESS';
+      }
+
+      saveState();
+      renderAll();
+    }
+
+    // Quick Move Task directly between buckets
+    function quickMoveTask(taskId, targetBucket) {
+      const task = appState.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      task.bucket = targetBucket;
+      if (targetBucket === 'COMPLETED') {
+        task.progress = 100;
+        triggerCelebrationSound();
+        triggerConfetti();
+      } else if (targetBucket === 'NEW' && task.progress === 100) {
+        task.progress = 0;
+      } else if (targetBucket === 'IN_PROGRESS' && (task.progress === 0 || task.progress === 100)) {
+        task.progress = 50;
+      }
+
+      saveState();
+      renderAll();
+    }
+
+    // Drag and Drop Handlers (HTML5 Desktop)
+    function handleDragStart(e) {
+      draggedTaskId = e.target.getAttribute('data-id');
+      e.target.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggedTaskId);
+    }
+
+    function handleDragEnd(e) {
+      e.target.classList.remove('dragging');
+      document.querySelectorAll('.bucket-dropzone').forEach(zone => {
+        zone.classList.remove('drag-hover');
+      });
+      draggedTaskId = null;
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const dropzone = e.currentTarget;
+      dropzone.classList.add('drag-hover');
+    }
+
+    function handleDragLeave(e) {
+      e.currentTarget.classList.remove('drag-hover');
+    }
+
+    function handleDrop(e, targetBucket) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-hover');
+      const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
+      if (taskId) {
+        quickMoveTask(taskId, targetBucket);
+      }
+    }
+
+    // Mobile Touch Drag Support
+    function setupTouchDragSupport() {
+      let touchCard = null;
+      let ghost = null;
+      let startX = 0;
+      let startY = 0;
+
+      document.addEventListener('touchstart', (e) => {
+        const card = e.target.closest('.task-card');
+        if (!card || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.closest('button')) {
+          return;
+        }
+        touchCard = card;
+        const touch = e.touches[0];
+        startX = touch.clientX;
+        startY = touch.clientY;
+      }, { passive: true });
+
+      document.addEventListener('touchmove', (e) => {
+        if (!touchCard) return;
+        const touch = e.touches[0];
+        const deltaX = Math.abs(touch.clientX - startX);
+        const deltaY = Math.abs(touch.clientY - startY);
+
+        if (deltaX > 20 || deltaY > 20) {
+          if (!ghost) {
+            ghost = touchCard.cloneNode(true);
+            ghost.style.position = 'fixed';
+            ghost.style.zIndex = '9999';
+            ghost.style.pointerEvents = 'none';
+            ghost.style.opacity = '0.75';
+            ghost.style.transform = 'scale(0.95)';
+            ghost.style.width = `${touchCard.offsetWidth}px`;
+            document.body.appendChild(ghost);
+            touchCard.classList.add('dragging');
+          }
+          ghost.style.left = `${touch.clientX - 40}px`;
+          ghost.style.top = `${touch.clientY - 30}px`;
+        }
+      }, { passive: true });
+
+      document.addEventListener('touchend', (e) => {
+        if (!touchCard) return;
+        if (ghost) {
+          const touch = e.changedTouches[0];
+          ghost.remove();
+          ghost = null;
+          touchCard.classList.remove('dragging');
+
+          const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+          const bucketContainer = dropTarget?.closest('.bucket-container');
+          if (bucketContainer) {
+            const bucketType = bucketContainer.getAttribute('data-bucket');
+            const taskId = touchCard.getAttribute('data-id');
+            if (bucketType && taskId) {
+              quickMoveTask(taskId, bucketType);
+            }
+          }
+        }
+        touchCard = null;
+      });
+    }
+
+    // Goal Editing
+    function enableGoalEdit() {
+      document.getElementById('goalDisplayArea').classList.add('hidden');
+      document.getElementById('goalEditForm').classList.remove('hidden');
+      const input = document.getElementById('goalInput');
+      input.value = appState.goal;
+      input.focus();
+      input.select();
+    }
+
+    function cancelGoalEdit() {
+      document.getElementById('goalDisplayArea').classList.remove('hidden');
+      document.getElementById('goalEditForm').classList.add('hidden');
+    }
+
+    function saveGoal() {
+      const input = document.getElementById('goalInput');
+      const val = input.value.trim();
+      if (val) {
+        appState.goal = val;
+        saveState();
+        renderGoalSection();
+      }
+      cancelGoalEdit();
+    }
+
+    // Search and Filter Handlers
+    function handleSearch(query) {
+      appState.searchQuery = query;
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (query.trim() !== '') {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      appState.searchQuery = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      renderAll();
+    }
+
+    function setFilterPriority(priority) {
+      appState.currentFilter = priority;
+      renderAll();
+    }
+
+    // Modal Operations: Add / Edit Task
+    function openAddTaskModal(defaultBucket = 'NEW') {
+      document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-plus-circle text-indigo-600"></i><span>Add Study Task</span>';
+      document.getElementById('saveBtnText').innerText = 'Add Task';
+      document.getElementById('editTaskId').value = '';
+      document.getElementById('taskTitleInput').value = '';
+      
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      document.getElementById('taskDueDateInput').value = tomorrow.toISOString().split('T')[0];
+
+      const radio = document.querySelector('input[name="taskPriority"][value="MEDIUM"]');
+      if (radio) radio.checked = true;
+
+      document.getElementById('taskBucketInput').value = defaultBucket;
+      const startProg = defaultBucket === 'COMPLETED' ? 100 : (defaultBucket === 'IN_PROGRESS' ? 30 : 0);
+      document.getElementById('modalProgressSlider').value = startProg;
+      document.getElementById('modalProgressVal').innerText = `${startProg}%`;
+      document.getElementById('taskNotesInput').value = '';
+
+      document.getElementById('taskModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('taskTitleInput').focus(), 50);
+    }
+
+    function openEditTaskModal(taskId) {
+      const task = appState.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-indigo-600"></i><span>Edit Study Task</span>';
+      document.getElementById('saveBtnText').innerText = 'Update Task';
+      document.getElementById('editTaskId').value = task.id;
+      document.getElementById('taskTitleInput').value = task.title;
+      document.getElementById('taskDueDateInput').value = task.dueDate || '';
+      
+      const radio = document.querySelector(`input[name="taskPriority"][value="${task.priority}"]`);
+      if (radio) radio.checked = true;
+
+      document.getElementById('taskBucketInput').value = task.bucket;
+      document.getElementById('modalProgressSlider').value = task.progress || 0;
+      document.getElementById('modalProgressVal').innerText = `${task.progress || 0}%`;
+      document.getElementById('taskNotesInput').value = task.notes || '';
+
+      document.getElementById('taskModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('taskTitleInput').focus(), 50);
+    }
+
+    function closeTaskModal() {
+      document.getElementById('taskModal').classList.add('hidden');
+    }
+
+    function setQuickDate(offsetDays) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      document.getElementById('taskDueDateInput').value = d.toISOString().split('T')[0];
+    }
+
+    function updateModalProgress(val) {
+      document.getElementById('modalProgressVal').innerText = `${val}%`;
+      const bucketSelect = document.getElementById('taskBucketInput');
+      const num = Number(val);
+      if (num === 100) {
+        bucketSelect.value = 'COMPLETED';
+      } else if (num > 0 && bucketSelect.value === 'NEW') {
+        bucketSelect.value = 'IN_PROGRESS';
+      }
+    }
+
+    function handleModalBucketChange(bucket) {
+      const slider = document.getElementById('modalProgressSlider');
+      if (bucket === 'COMPLETED') {
+        slider.value = 100;
+        document.getElementById('modalProgressVal').innerText = '100%';
+      } else if (bucket === 'NEW' && Number(slider.value) === 100) {
+        slider.value = 0;
+        document.getElementById('modalProgressVal').innerText = '0%';
+      } else if (bucket === 'IN_PROGRESS' && Number(slider.value) === 0) {
+        slider.value = 30;
+        document.getElementById('modalProgressVal').innerText = '30%';
+      }
+    }
+
+    function handleTaskSubmit(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editTaskId').value;
+      const title = document.getElementById('taskTitleInput').value.trim();
+      const dueDate = document.getElementById('taskDueDateInput').value;
+      const priorityRadio = document.querySelector('input[name="taskPriority"]:checked');
+      const priority = priorityRadio ? priorityRadio.value : 'MEDIUM';
+      const bucket = document.getElementById('taskBucketInput').value;
+      let progress = Number(document.getElementById('modalProgressSlider').value) || 0;
+      const notes = document.getElementById('taskNotesInput').value.trim();
+
+      if (!title) return;
+
+      if (bucket === 'COMPLETED' && progress < 100) {
+        progress = 100;
+      }
+
+      if (editId) {
+        const task = appState.tasks.find(t => t.id === editId);
+        if (task) {
+          task.title = title;
+          task.dueDate = dueDate;
+          task.priority = priority;
+          task.bucket = bucket;
+          task.progress = progress;
+          task.notes = notes;
+        }
+      } else {
+        const newTask = {
+          id: 'task_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+          title,
+          dueDate,
+          priority,
+          bucket,
+          progress,
+          notes
+        };
+        appState.tasks.unshift(newTask);
+      }
+
+      saveState();
+      closeTaskModal();
+      renderAll();
+    }
+
+    // Delete confirmation
+    function promptDeleteTask(taskId) {
+      const task = appState.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      pendingDeleteId = taskId;
+      document.getElementById('deleteTaskTitle').innerText = `Are you sure you want to delete "${task.title}"?`;
+      document.getElementById('deleteModal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById('deleteModal').classList.add('hidden');
+    }
+
+    function executeDeleteTask() {
+      if (!pendingDeleteId) return;
+      appState.tasks = appState.tasks.filter(t => t.id !== pendingDeleteId);
+      saveState();
+      closeDeleteModal();
+      renderAll();
+    }
+
+    // Reset All Data Confirmation
+    function confirmResetAll() {
+      document.getElementById('resetModal').classList.remove('hidden');
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
+
+    function executeResetAll() {
+      localStorage.removeItem(STORAGE_KEY);
+      appState.goal = "Finish all study modules & review key topics";
+      appState.tasks = [];
+      saveState();
+      closeResetModal();
+      renderAll();
+    }
+
+    function loadSampleTasks() {
+      appState.tasks = getDefaultSampleTasks();
+      appState.goal = "Pass Semester Finals with Honors (Dean's List)";
+      saveState();
+      renderAll();
+    }
+
+    // Export Tasks as Plain Text
+    function exportTasksAsText() {
+      const { total, completedCount, weightedPercentage } = calculateMetrics();
+      const nowStr = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+      let text = `========================================\n`;
+      text += `STUDY SCHEDULE & PROGRESS REPORT\n`;
+      text += `Generated: ${nowStr}\n`;
+      text += `========================================\n\n`;
+      text += `🎯 MAIN GOAL: ${appState.goal}\n`;
+      text += `📊 OVERALL COMPLETION: ${completedCount}/${total} tasks completed (${total ? Math.round(completedCount/total*100) : 0}%)\n`;
+      text += `✨ WEIGHTED PROGRESS: ${weightedPercentage}%\n\n`;
+
+      const buckets = [
+        { name: '⏳ IN PROGRESS', list: appState.tasks.filter(t => t.bucket === 'IN_PROGRESS') },
+        { name: '🆕 NEW TASKS', list: appState.tasks.filter(t => t.bucket === 'NEW') },
+        { name: '✅ COMPLETED', list: appState.tasks.filter(t => t.bucket === 'COMPLETED') },
+      ];
+
+      buckets.forEach(b => {
+        text += `----------------------------------------\n`;
+        text += `${b.name} (${b.list.length})\n`;
+        text += `----------------------------------------\n`;
+        if (b.list.length === 0) {
+          text += `  (No tasks)\n\n`;
+        } else {
+          b.list.forEach((t, i) => {
+            const due = getDueStatus(t.dueDate);
+            text += `${i + 1}. [${t.priority}] ${t.title}\n`;
+            text += `   • Due: ${t.dueDate || 'No Date'} (${due.label})\n`;
+            text += `   • Progress: ${t.progress || 0}%\n`;
+            if (t.notes) text += `   • Notes: ${t.notes}\n`;
+            text += `\n`;
+          });
+        }
+      });
+
+      document.getElementById('exportTextArea').value = text;
+      document.getElementById('exportModal').classList.remove('hidden');
+    }
+
+    function closeExportModal() {
+      document.getElementById('exportModal').classList.add('hidden');
+    }
+
+    function copyExportText() {
+      const textarea = document.getElementById('exportTextArea');
+      textarea.select();
+      navigator.clipboard.writeText(textarea.value).then(() => {
+        const notice = document.getElementById('exportCopyNotice');
+        notice.classList.remove('opacity-0');
+        setTimeout(() => notice.classList.add('opacity-0'), 2500);
+      });
+    }
+
+    function downloadExportTxtFile() {
+      const text = document.getElementById('exportTextArea').value;
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `StudySchedule-${new Date().toISOString().split('T')[0]}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // Save offline standalone HTML file
+    function downloadStandaloneHtml() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'study-schedule-tracker.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // Utilities Dropdown
+    function toggleUtilsDropdown() {
+      const dropdown = document.getElementById('utilsDropdown');
+      dropdown.classList.toggle('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const menuBtn = document.getElementById('utilsMenuBtn');
+      const dropdown = document.getElementById('utilsDropdown');
+      if (dropdown && !dropdown.classList.contains('hidden') && !menuBtn.contains(e.target) && !dropdown.contains(e.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Gentle celebratory chime using Web Audio API (no external sound files needed!)
+    function triggerCelebrationSound() {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.08);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.08 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.08);
+          osc.stop(ctx.currentTime + idx * 0.08 + 0.35);
+        });
+      } catch (err) {
+        // AudioContext might be muted by browser policy before first interaction, which is completely fine
+      }
+    }
+
+    // 🎊 Native Canvas Confetti Animation
+    function triggerConfetti() {
+      const canvas = document.getElementById('confettiCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const particles = [];
+      const colors = ['#6366f1', '#4f46e5', '#f59e0b', '#10b981', '#ec4899', '#3b82f6'];
+
+      for (let i = 0; i < 120; i++) {
+        particles.push({
+          x: canvas.width / 2,
+          y: canvas.height * 0.4,
+          r: Math.random() * 6 + 4,
+          d: Math.random() * 120,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          tilt: Math.floor(Math.random() * 10) - 10,
+          tiltAngleIncremental: (Math.random() * 0.07) + 0.05,
+          tiltAngle: 0,
+          vx: (Math.random() - 0.5) * 18,
+          vy: (Math.random() - 0.7) * 16 - 3,
+          alpha: 1
+        });
+      }
+
+      let animationFrame;
+      function render() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let active = false;
+
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.35;
+          p.vx *= 0.98;
+          p.tiltAngle += p.tiltAngleIncremental;
+          p.tilt = Math.sin(p.tiltAngle) * 15;
+          p.alpha -= 0.007;
+
+          if (p.alpha > 0) {
+            active = true;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.beginPath();
+            ctx.lineWidth = p.r / 2;
+            ctx.strokeStyle = p.color;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.r, p.r * 1.5);
+            ctx.restore();
+          }
+        });
+
+        if (active) {
+          animationFrame = requestAnimationFrame(render);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          cancelAnimationFrame(animationFrame);
+        }
+      }
+      render();
+    }
+
+    window.addEventListener('resize', () => {
+      const canvas = document.getElementById('confettiCanvas');
+      if (canvas) {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+    });
+  </script>
+</body>
+</html>
